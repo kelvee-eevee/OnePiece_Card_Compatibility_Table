@@ -258,8 +258,18 @@
         'img/赤青エース.png', 'img/黒イム.png', 'img/緑ゾロ.png', 'img/赤紫ロジャー.png', 
         'img/赤黒サボ.png', 'img/青黄ナミ.png', 'img/青紫ルフィ.png', 'img/緑ボニー.png', 
         'img/赤青ビビ.png', 'img/赤黄ベティ.png', 'img/赤レイリー.png', 'img/赤緑ルフィ.png', 
-        'img/青黄ハンコック.png', 'img/緑ミホーク.png', 'img/青ジンベエ.png', 'img/赤ロー.png', 
-        'img/紫ドフラミンゴ.png', 'img/黒クロコダイル.png', 'img/黒黄モリア.png'
+        'img/青黄ハンコック.png',  'img/青ジンベエ.png', 'img/赤ロー.png', 
+        'img/紫ドフラミンゴ.png', 'img/黒クロコダイル.png', 'img/黒黄モリア.png','img/赤エース.png',
+        'img/緑青ルフィ.png',
+        'img/青バギー.png',
+        'img/紫センゴク.png',
+        'img/黒ヤマト.png',
+        'img/黒黄ティーチ.png',
+        'img/赤青ルーシー.png',
+        'img/紫エネル.png',
+        'img/鐘ルフィ.png',
+        'img/緑ミホーク.png',
+        'img/紫黄ロシナンテ.png'
     ];
 
     // ===== デフォルトキャラクター設定 =====
@@ -304,6 +314,39 @@
     const DEFAULT_OTHER_BY_NAME = {
         // '赤青エース.png': '55'
     };
+
+    // Embed CSV used to drive initial matchups (rounded_matchups_5percent.csv)
+    const INITIAL_MATCHUPS_CSV = `,紫エネル,黒黄ティーチ,黒ヤマト,青黄ナミ,紫黄ロシナンテ,緑青ルフィ,青バギー
+    紫エネル,50%,35%,50%,35%,70%,65%,60%
+    黒黄ティーチ,65%,50%,30%,65%,45%,35%,50%
+    黒ヤマト,50%,70%,50%,25%,40%,50%,40%
+    青黄ナミ,65%,35%,75%,50%,35%,70%,65%
+    紫黄ロシナンテ,30%,55%,60%,65%,50%,60%,40%
+    緑青ルフィ,35%,65%,50%,30%,40%,50%,55%
+    青バギー,40%,50%,60%,35%,60%,45%,50%`;
+
+    // Parse the embedded CSV into headers and matrix of numeric percents
+    function parseInitialMatchupsCSV(csvText) {
+        const lines = csvText.trim().split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        if (lines.length < 2) return null;
+        const headers = lines[0].split(',').slice(1).map(s => s.trim());
+        const matrix = lines.slice(1).map(line => {
+            const parts = line.split(',').map(s => s.trim());
+            // first part is row name, rest are percent strings like '50%'
+            return parts.slice(1).map(x => {
+                const n = Number(String(x || '').replace('%',''));
+                return Number.isFinite(n) ? n : 50;
+            });
+        });
+        return { headers, matrix };
+    }
+
+    // Map numeric percent to nearest allowed key (20..80 by 5)
+    function percentToKey(pct) {
+        let v = Math.round(pct / 5) * 5;
+        v = Math.max(20, Math.min(80, v));
+        return String(v);
+    }
 
     let state = {};
     let currentEdit = {};
@@ -685,50 +728,175 @@
             }
 
         } else { // count引数がない場合（初回起動時）は、デフォルトキャラクターを読み込む
-            const defaultCount = DEFAULT_CHARACTERS.length;
-            state = { charCount: defaultCount, icons: {}, distributions: {}, matchups: {}, otherMatchups: {} };
-            
-            let charactersDistSum = 0;
-            DEFAULT_CHARACTERS.forEach((char, index) => {
-                state.icons[index] = char.src;
-                state.distributions[index] = Number(char.distribution);
-                charactersDistSum += Number(char.distribution);
-            });
-            
-            state.distributions.other = 100 - charactersDistSum;
-            charCountInput.value = defaultCount; // キャラ数入力欄の数値を更新
-            // 念のため再計算
-            computeOtherDistribution();
+            // If we have an embedded CSV, prefer initializing from that CSV so initial
+            // matchups reflect the provided data. Otherwise fall back to DEFAULT_CHARACTERS.
+            if (INITIAL_MATCHUPS_CSV) {
+                const parsed = parseInitialMatchupsCSV(INITIAL_MATCHUPS_CSV);
+                if (parsed && parsed.headers && parsed.matrix) {
+                    const headers = parsed.headers;
+                    const matrix = parsed.matrix;
+                    const count = headers.length;
+                    state = { charCount: count, icons: {}, distributions: {}, matchups: {}, otherMatchups: {} };
 
-            // Populate initial matchups based on filenames (if DEFAULT_MATCHUPS_BY_NAME / DEFAULT_OTHER_BY_NAME provided)
-            try {
-                const nameToIndex = {};
-                for (let i = 0; i < defaultCount; i++) {
-                    const name = getFilenameFromSrc(state.icons[i] || '');
-                    if (name) nameToIndex[name] = i;
+                    // Try to match header names to preset image filenames. If not found, leave icon undefined.
+                    for (let i = 0; i < count; i++) {
+                        const name = headers[i];
+                        const matchSrc = PRESET_IMAGES.find(s => getFilenameFromSrc(s || '').includes(name));
+                        state.icons[i] = matchSrc || null;
+                    }
+
+                    // Set distributions as requested:
+                    // - 'その他' = 40%
+                    // - 'ルフィ' と 'バギー' = 5% each (match by name containing these substrings)
+                    // - all other characters = 10% each
+                    // If the headers don't match the expected names exactly, matching is fuzzy via substring.
+                    const desiredOther = 40;
+                    const desiredCharsTotal = 100 - desiredOther; // 60
+                    state.distributions.other = desiredOther;
+                    let assignedSum = 0;
+                    const luffyKeywords = ['ルフィ'];
+                    const buggyKeywords = ['バギー'];
+                    const specialAssigned = [];
+                    for (let i = 0; i < count; i++) {
+                        const name = headers[i] || '';
+                        const lower = String(name);
+                        // Luffy or Buggy get 5%
+                        const isLuffy = luffyKeywords.some(k => lower.includes(k));
+                        const isBuggy = buggyKeywords.some(k => lower.includes(k));
+                        if (isLuffy || isBuggy) {
+                            state.distributions[i] = 5;
+                            assignedSum += 5;
+                            specialAssigned.push(i);
+                        } else {
+                            state.distributions[i] = 10;
+                            assignedSum += 10;
+                        }
+                    }
+                    // If rounding left us off from the desiredCharsTotal (e.g., headers missing), adjust
+                    let diff = desiredCharsTotal - assignedSum;
+                    if (diff !== 0) {
+                        // Try to adjust non-special entries first
+                        const adjustable = [];
+                        for (let i = 0; i < count; i++) if (!specialAssigned.includes(i)) adjustable.push(i);
+                        if (adjustable.length === 0) {
+                            // If all are special (unlikely), adjust any index
+                            for (let i = 0; i < count; i++) adjustable.push(i);
+                        }
+                        let k = 0;
+                        // Distribute positive or negative diff by ±1 until balanced
+                        while (diff !== 0 && adjustable.length > 0) {
+                            const idx = adjustable[k % adjustable.length];
+                            if (diff > 0) {
+                                state.distributions[idx] += 1; diff -= 1;
+                            } else {
+                                // only decrement if value > 0
+                                if (state.distributions[idx] > 0) { state.distributions[idx] -= 1; diff += 1; }
+                            }
+                            k++;
+                            // safety: break if loop runs excessively
+                            if (k > 1000) break;
+                        }
+                    }
+                    charCountInput.value = count;
+                    // ensure 'other' stays consistent
+                    computeOtherDistribution();
+
+                    // Fill pairwise matchups from CSV matrix
+                    for (let r = 0; r < matrix.length && r < count; r++) {
+                        for (let c = 0; c < matrix[r].length && c < count; c++) {
+                            const pct = matrix[r][c] || 50;
+                            const key = percentToKey(pct);
+                            state.matchups[`${r}-${c}`] = key;
+                        }
+                    }
+                } else {
+                    // parsing failed: fall back to DEFAULT_CHARACTERS behaviour below
+                    (function fallback() {
+                        const defaultCount = DEFAULT_CHARACTERS.length;
+                        state = { charCount: defaultCount, icons: {}, distributions: {}, matchups: {}, otherMatchups: {} };
+                        let charactersDistSum = 0;
+                        DEFAULT_CHARACTERS.forEach((char, index) => {
+                            state.icons[index] = char.src;
+                            state.distributions[index] = Number(char.distribution);
+                            charactersDistSum += Number(char.distribution);
+                        });
+                        state.distributions.other = 100 - charactersDistSum;
+                        charCountInput.value = defaultCount;
+                        computeOtherDistribution();
+                        try {
+                            const nameToIndex = {};
+                            for (let i = 0; i < defaultCount; i++) {
+                                const name = getFilenameFromSrc(state.icons[i] || '');
+                                if (name) nameToIndex[name] = i;
+                            }
+                            Object.entries(DEFAULT_MATCHUPS_BY_NAME).forEach(([key, val]) => {
+                                if (!key) return;
+                                const parts = key.split('|').map(s => s.trim()).filter(Boolean);
+                                if (parts.length < 2) return;
+                                const n1 = parts[0];
+                                const n2 = parts[1];
+                                const i1 = nameToIndex[n1];
+                                const i2 = nameToIndex[n2];
+                                if (i1 === undefined || i2 === undefined) return;
+                                state.matchups[`${i1}-${i2}`] = val;
+                                const oppositeVal = 100 - (COMPATIBILITY_MAP[val] || Number(val) || 50);
+                                const oppositeIcon = Object.keys(COMPATIBILITY_MAP).find(k => (COMPATIBILITY_MAP[k] || Number(k)) === oppositeVal) || DEFAULT_KEY;
+                                state.matchups[`${i2}-${i1}`] = oppositeIcon;
+                            });
+                            Object.entries(DEFAULT_OTHER_BY_NAME).forEach(([name, val]) => {
+                                const idx = nameToIndex[name];
+                                if (idx !== undefined) state.otherMatchups[idx] = val;
+                            });
+                        } catch (e) { /* non-fatal */ }
+                    })();
                 }
-
-                Object.entries(DEFAULT_MATCHUPS_BY_NAME).forEach(([key, val]) => {
-                    if (!key) return;
-                    const parts = key.split('|').map(s => s.trim()).filter(Boolean);
-                    if (parts.length < 2) return;
-                    const n1 = parts[0];
-                    const n2 = parts[1];
-                    const i1 = nameToIndex[n1];
-                    const i2 = nameToIndex[n2];
-                    if (i1 === undefined || i2 === undefined) return;
-                    state.matchups[`${i1}-${i2}`] = val;
-                    // compute opposite
-                    const oppositeVal = 100 - (COMPATIBILITY_MAP[val] || Number(val) || 50);
-                    const oppositeIcon = Object.keys(COMPATIBILITY_MAP).find(k => (COMPATIBILITY_MAP[k] || Number(k)) === oppositeVal) || DEFAULT_KEY;
-                    state.matchups[`${i2}-${i1}`] = oppositeIcon;
+            } else {
+                // No CSV available: existing default behavior
+                const defaultCount = DEFAULT_CHARACTERS.length;
+                state = { charCount: defaultCount, icons: {}, distributions: {}, matchups: {}, otherMatchups: {} };
+                
+                let charactersDistSum = 0;
+                DEFAULT_CHARACTERS.forEach((char, index) => {
+                    state.icons[index] = char.src;
+                    state.distributions[index] = Number(char.distribution);
+                    charactersDistSum += Number(char.distribution);
                 });
+                
+                state.distributions.other = 100 - charactersDistSum;
+                charCountInput.value = defaultCount; // キャラ数入力欄の数値を更新
+                // 念のため再計算
+                computeOtherDistribution();
 
-                Object.entries(DEFAULT_OTHER_BY_NAME).forEach(([name, val]) => {
-                    const idx = nameToIndex[name];
-                    if (idx !== undefined) state.otherMatchups[idx] = val;
-                });
-            } catch (e) { /* non-fatal */ }
+                // Populate initial matchups based on filenames (if DEFAULT_MATCHUPS_BY_NAME / DEFAULT_OTHER_BY_NAME provided)
+                try {
+                    const nameToIndex = {};
+                    for (let i = 0; i < defaultCount; i++) {
+                        const name = getFilenameFromSrc(state.icons[i] || '');
+                        if (name) nameToIndex[name] = i;
+                    }
+
+                    Object.entries(DEFAULT_MATCHUPS_BY_NAME).forEach(([key, val]) => {
+                        if (!key) return;
+                        const parts = key.split('|').map(s => s.trim()).filter(Boolean);
+                        if (parts.length < 2) return;
+                        const n1 = parts[0];
+                        const n2 = parts[1];
+                        const i1 = nameToIndex[n1];
+                        const i2 = nameToIndex[n2];
+                        if (i1 === undefined || i2 === undefined) return;
+                        state.matchups[`${i1}-${i2}`] = val;
+                        // compute opposite
+                        const oppositeVal = 100 - (COMPATIBILITY_MAP[val] || Number(val) || 50);
+                        const oppositeIcon = Object.keys(COMPATIBILITY_MAP).find(k => (COMPATIBILITY_MAP[k] || Number(k)) === oppositeVal) || DEFAULT_KEY;
+                        state.matchups[`${i2}-${i1}`] = oppositeIcon;
+                    });
+
+                    Object.entries(DEFAULT_OTHER_BY_NAME).forEach(([name, val]) => {
+                        const idx = nameToIndex[name];
+                        if (idx !== undefined) state.otherMatchups[idx] = val;
+                    });
+                } catch (e) { /* non-fatal */ }
+            }
         }
     }
 
