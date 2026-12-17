@@ -46,7 +46,12 @@
         h1, h2 { color: #f5f5f5; }
         h1 { text-align: center; margin-bottom: 1.5rem; }
         h2 { margin-top: 0; font-size: 1.3rem; border-bottom: 2px solid var(--header-bg); padding-bottom: 0.5rem; }
-        .char-count-form { display: flex; gap: 10px; align-items: center; }
+        .char-count-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+        .score-control { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+        #score-mode { background-color: #2c3e50; color: #fff; padding: 8px; border: 1px solid #666; border-radius: 6px; font-size: 1rem; }
+        .score-note { color: #ddd; font-size: 0.875rem; line-height: 1.5; }
+        .win-rate-header { white-space: pre-line; line-height: 1.25; }
+        button:disabled { opacity: .55; cursor: not-allowed; }
         .char-count-form input {
             flex-grow: 1; padding: 10px; border: 1px solid #555;
             background-color: var(--header-bg); color: var(--primary-text);
@@ -188,12 +193,20 @@
                 </select>
                 <button id="create-chart-btn">表を再作成</button>
             </div>
+            <div class="score-control">
+                <label for="score-mode">勝率の集計方法</label>
+                <select id="score-mode">
+                    <option value="exclude" selected>ミラー除外</option>
+                    <option value="include">総合（ミラー50%込み）</option>
+                </select>
+            </div>
         </div>
         <div id="chart-section" class="chart-section">
             <div class="distribution-header">
                  <h2>分布と相性を入力</h2>
-                 <div id="dist-total">合計分布: 0%</div>
+                 <div id="dist-total" role="status">合計分布: 0%</div>
             </div>
+            <p class="score-note">初期値は編集用の例です。最新大会の実績ではありません。ミラー除外は対角セル（同じ行の相手）を外した残りの分布で平均します。</p>
             <div id="chart-wrapper"><div id="chart-container"></div></div>
             <div id="icon-legend" class="icon-legend"></div>
         </div>
@@ -360,6 +373,8 @@
     const imageUploadInput = getEl('image-upload-input');
     const distTotalEl = getEl('dist-total');
     const saveBtn = getEl('save-btn');
+    const scoreMode = getEl('score-mode');
+    scoreMode.addEventListener('change', renderChart);
     const legendContainer = getEl('icon-legend');
     const uploadFromModalBtn = getEl('upload-from-modal-btn');
 
@@ -1028,30 +1043,47 @@
         chartContainer.appendChild(createCell({}));
         for (let i = 0; i < charCount; i++) chartContainer.appendChild(createIconCell(i));
         chartContainer.appendChild(createCell({ text: 'その他', className: 'header-text' }));
-        chartContainer.appendChild(createCell({ text: '総合勝率', className: 'header-text' }));
+        const includeMirror = scoreMode.value === 'include';
+        chartContainer.appendChild(createCell({
+            text: includeMirror ? '総合勝率\nミラー込み' : '勝率\nミラー除外',
+            className: 'header-text win-rate-header',
+        }));
 
         for (let r = 0; r < charCount; r++) {
             chartContainer.appendChild(createIconCell(r, true));
             for (let c = 0; c < charCount; c++) chartContainer.appendChild(createMatchupCell(r, c));
             chartContainer.appendChild(createOtherMatchupCell(r));
-            chartContainer.appendChild(createWinRateCell(r));
+            chartContainer.appendChild(createWinRateCell(r, includeMirror));
         }
     }
 
-    function updateTotalDistribution() {
-        const total = Object.values(state.distributions).reduce((sum, val) => sum + Number(val || 0), 0);
-        distTotalEl.textContent = `合計分布: ${total.toFixed(0)}%`;
-        distTotalEl.classList.toggle('error', Math.abs(total - 100) > 0.1);
+    const DIST_EPSILON = 1e-8;
+    const formatDistribution = value => String(Number(value.toFixed(2)));
+
+    function activeDistributions(state) {
+        return Array.from({ length: state.charCount }, (_, i) => Number(state.distributions[i] ?? 0));
     }
 
-    // 自動で 'other' を計算して 100% になるようにする
+    function updateTotalDistribution() {
+        const total = activeDistributions(state).reduce((a, b) => a + b, 0) + state.distributions.other;
+        const invalid = Math.abs(total - 100) > DIST_EPSILON;
+        distTotalEl.textContent = `合計分布: ${formatDistribution(total)}%${invalid ? '（100%に調整してください）' : ''}`;
+        distTotalEl.classList.toggle('error', invalid);
+        saveBtn.disabled = invalid;
+    }
+
+    // 自動で「その他」を補完。100%超過時は勝率を算出しない。
     function computeOtherDistribution() {
-        const sum = Object.entries(state.distributions).reduce((s, [k, v]) => {
-            if (k === 'other') return s;
-            return s + Number(v || 0);
-        }, 0);
-        const otherVal = Math.max(0, 100 - sum);
-        state.distributions.other = otherVal;
+        const sum = activeDistributions(state).reduce((a, b) => a + b, 0);
+        state.distributions.other = Math.max(0, 100 - sum);
+    }
+
+    function parseDistribution(input) {
+        if (input == null || !input.trim()) return null;
+        const value = Number(input);
+        if (!Number.isFinite(value) || value < 0 || value > 100 ||
+            Math.abs(value * 100 - Math.round(value * 100)) > DIST_EPSILON) return null;
+        return value;
     }
 
     function createCell({ text = '', className = '', content, onClick } = {}) {
@@ -1068,7 +1100,7 @@
         if (index === 'other') {
             const span = document.createElement('span');
             const val = (state.distributions.other !== undefined) ? Number(state.distributions.other) : 0;
-            span.textContent = `${val}%`;
+            span.textContent = `${formatDistribution(val)}%`;
             span.className = 'distribution-label';
             return createCell({ content: span, className: 'other-cell' });
         }
@@ -1125,8 +1157,8 @@
             if (raw === 'custom') {
                 const input = prompt('カスタム値を入力してください（0〜100）');
                 if (input === null) { select.value = String(state.distributions[index] || 0); return; }
-                const n = Number(input);
-                if (isNaN(n) || n < 0 || n > 100) { alert('0〜100の数値を入力してください'); select.value = String(state.distributions[index] || 0); return; }
+                const n = parseDistribution(input);
+                if (n === null) { alert('0〜100の数値を小数第2位までで入力してください'); select.value = String(state.distributions[index] || 0); return; }
                 state.distributions[index] = n;
                 percentText.textContent = n + '%';
                 computeOtherDistribution();
@@ -1245,8 +1277,8 @@
             if (e.target === select || select.contains(e.target) || selectWrapper.contains(e.target)) return;
             const input = prompt('直接値を入力してください（0〜100）', String(state.distributions[index] || 0));
             if (input === null) return;
-            const n = Number(input);
-            if (isNaN(n) || n < 0 || n > 100) { alert('0〜100の数値を入力してください'); return; }
+            const n = parseDistribution(input);
+            if (n === null) { alert('0〜100の数値を小数第2位までで入力してください'); return; }
             state.distributions[index] = n;
             percentText.textContent = n + '%';
             computeOtherDistribution();
@@ -1308,24 +1340,25 @@
         }});
     }
 
-    function createWinRateCell(r) {
-        let weightedSum = 0, totalDist = 0;
-        Object.entries(state.distributions).forEach(([key, distStr]) => {
-            const dist = parseFloat(distStr || 0);
-            if (dist <= 0) return;
-            let icon;
-            if (key === 'other') {
-                icon = state.otherMatchups[r] || DEFAULT_KEY;
-            } else {
-                const c = parseInt(key, 10);
-                if (r === c) return;
-                icon = state.matchups[`${r}-${c}`] || DEFAULT_KEY;
-            }
-            weightedSum += (COMPATIBILITY_MAP[icon] || Number(icon) || 50) * dist;
-            totalDist += dist;
-        });
-        const winRateText = totalDist > 0 ? `${(weightedSum / totalDist).toFixed(1)}%` : '-%';
-        return createCell({ text: winRateText, className: 'win-rate-cell' });
+    function weightedWinRate(state, row, includeMirror) {
+        const shares = activeDistributions(state);
+        const otherShare = Number(state.distributions.other ?? 0);
+        const total = shares.reduce((a, b) => a + b, otherShare);
+        if (Math.abs(total - 100) > DIST_EPSILON) return null;
+
+        const rateFor = key => COMPATIBILITY_MAP[key ?? DEFAULT_KEY] ?? COMPATIBILITY_MAP[DEFAULT_KEY];
+        let weighted = otherShare * rateFor(state.otherMatchups[row]);
+        for (let col = 0; col < shares.length; col++) {
+            if (row === col && !includeMirror) continue;
+            weighted += shares[col] * rateFor(row === col ? DEFAULT_KEY : state.matchups[`${row}-${col}`]);
+        }
+        const includedShare = total - (includeMirror ? 0 : shares[row]);
+        return includedShare > DIST_EPSILON ? weighted / includedShare : null;
+    }
+
+    function createWinRateCell(row, includeMirror) {
+        const value = weightedWinRate(state, row, includeMirror);
+        return createCell({ text: value === null ? '—' : `${value.toFixed(1)}%`, className: 'win-rate-cell' });
     }
 
     function handleModalSelection(icon) {

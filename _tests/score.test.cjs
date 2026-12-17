@@ -1,0 +1,48 @@
+// 実行: node --test _tests/score.test.cjs
+const assert=require('node:assert/strict');
+const {readFileSync}=require('node:fs');
+const {join}=require('node:path');
+const {test}=require('node:test');
+const {runInNewContext}=require('node:vm');
+
+const html=readFileSync(join(__dirname,'..','index.html'),'utf8');
+const slice=(start,end)=>html.slice(html.indexOf(start),html.indexOf(end,html.indexOf(start)));
+const context={};
+runInNewContext([
+    slice('const COMPATIBILITY_MAP =','// プリセット画像'),
+    slice('const DIST_EPSILON =','function createCell('),
+    slice('function weightedWinRate(', 'function createWinRateCell('),
+].join('\n'),context);
+
+const state={
+    charCount:2,
+    distributions:{0:80, 1:10, other:10},
+    matchups:{'0-1':'70','1-0':'30'},
+    otherMatchups:{0:'70'},
+};
+
+test('対自分80%、残り20%に70%ならミラー込み54%、ミラー除外70%',()=>{
+    assert.equal(context.weightedWinRate(state,0,true),54);
+    assert.equal(context.weightedWinRate(state,0,false),70);
+    assert.match(html,/勝率の集計方法/);
+    assert.match(html,/ミラー除外/);
+});
+
+test('ミラー分布100%のとき、総合は50%、ミラー除外には表示できる値がない',()=>{
+    const only={...state,distributions:{0:100,1:0,other:0}};
+    assert.equal(context.weightedWinRate(only,0,true),50);
+    assert.equal(context.weightedWinRate(only,0,false),null);
+});
+
+test('合計超過を勝率に混ぜない。小数第2位まで自然に扱う',()=>{
+    const invalid={...state,distributions:{0:80,1:30,other:0}};
+    assert.equal(context.weightedWinRate(invalid,0,true),null);
+    assert.equal(context.weightedWinRate(invalid,0,false),null);
+    const weights={...state,distributions:{0:0.1,1:79.98,other:19.92}};
+    assert.ok(Math.abs(context.weightedWinRate(weights,0,true)-69.98)<1e-10);
+    assert.equal(context.weightedWinRate(weights,0,false),70);
+    for(const value of ['', '　', '-1', '101', 'Infinity', '30.012', '入力なし']){
+        assert.equal(context.parseDistribution(value),null);
+    }
+    for (const value of ['0','12.34','100']) assert.equal(context.parseDistribution(value),Number(value));
+});
