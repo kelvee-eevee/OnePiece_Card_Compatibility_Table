@@ -585,6 +585,7 @@
 
     // Capture the full chart and return a blob (PNG)
     async function captureFullChart() {
+        if (typeof html2canvas !== 'function') throw new Error('画像保存用のライブラリを読み込めませんでした。ページを開き直して再試行してください。');
         const original = getEl('chart-section');
         const clone = original.cloneNode(true);
         clone.style.width = 'max-content';
