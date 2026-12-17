@@ -76,6 +76,16 @@
         .data-cell.disabled { background-color: #444; cursor: not-allowed; }
         .win-rate-cell { font-size: 0.9rem; font-weight: bold; background-color: #4a3c00; color: #ffdf7c; }
         .other-cell { background-color: var(--header-bg); }
+        .distribution-input::-webkit-inner-spin-button, .distribution-input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+        .distribution-input[aria-invalid="true"] { box-shadow: inset 0 0 0 2px #ff6b6b; }
+        .input-forms { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+        .input-forms input { color: #fff; background: #25313a; border: 1px solid #999; border-radius: 6px; padding: 7px; font-size: 16px; max-width: 100%; }
+        .input-forms button, .modal-close { color: #fff; background: #254e7b; border: 1px solid #7592b4; border-radius: 6px; padding: 7px 11px; cursor: pointer; }
+        .modal-content.manual-matchup-content { display: flex; flex-direction: column; align-items: stretch; }
+        .modal-overlay .modal-content { box-sizing: border-box; max-width: min(92vw, 720px); max-height: 85vh; overflow: auto; }
+        button.grid-cell { border-top: 0; border-left: 0; padding: 0; color: inherit; }
+        .leader-label { font-size: 0.8rem; padding: 2px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+        .unknown-rate { font-size: 0.75rem; color: #e0e0e0; }
         .distribution-input {
             width: 100%; height: 100%; border: none; text-align: center;
             font-size: 1rem; font-weight: bold; background-color: #2c3e50; color: #fff;
@@ -168,12 +178,12 @@
 <body>
 <div class="container">
     <h1>ワンピカ相性表メーカー</h1>
-    <div id="site-admin" style="text-align:center;margin-top:6px;margin-bottom:14px;color:#cbd5c9;font-size:0.95rem;">管理人: <a href="https://twitter.com/kelvee_eeevee" target="_blank" rel="noopener" style="color:#9fe1ff;text-decoration:none;">@kelvee_eevee</a></div>
+    <div id="site-admin" style="text-align:center;margin-top:6px;margin-bottom:14px;color:#cbd5c9;font-size:0.95rem;">管理人: <a href="https://twitter.com/Kelvee_eevee" target="_blank" rel="noopener" style="color:#9fe1ff;text-decoration:none;">@kelvee_eevee</a></div>
     <main>
         <div class="config-section">
             <h2>キャラクター数を指定</h2>
             <div class="char-count-form">
-                <select id="char-count-input">
+                <select id="char-count-input" aria-label="リーダーの行数">
                     <!-- default 4 -->
                     <option value="1">1</option>
                     <option value="2">2</option>
@@ -191,7 +201,11 @@
                     <option value="14">14</option>
                     <option value="15">15</option>
                 </select>
-                <button id="create-chart-btn">表を再作成</button>
+                <button id="create-chart-btn">行数を反映</button>
+            </div>
+            <div class="score-control input-forms">
+                <button id="load-example-btn" type="button">入力例を表示</button>
+                <button id="clear-chart-btn" type="button">空の表に戻す</button>
             </div>
             <div class="score-control">
                 <label for="score-mode">勝率の集計方法</label>
@@ -206,8 +220,10 @@
                  <h2>分布と相性を入力</h2>
                  <div id="dist-total" role="status">合計分布: 0%</div>
             </div>
-            <p class="score-note">初期値は編集用の例です。最新大会の実績ではありません。ミラー除外は対角セル（同じ行の相手）を外した残りの分布で平均します。</p>
-            <div id="chart-wrapper"><div id="chart-container"></div></div>
+            <p id="distribution-help" class="score-note">上段に分布を直接入力し、行の先頭でリーダー名を設定できます。横にスクロールすると残りの相性が表示されます。</p>
+            <p id="chart-example-note" class="score-note hidden">編集用の入力例です。最新大会の実績ではありません。</p>
+            <p class="score-note">ミラー除外は対角セルを外した残りの相手で平均します。分布のある相手との相性に未入力があれば、勝率は表示しません。</p>
+            <div id="chart-wrapper" tabindex="0" aria-label="リーダー分布と相性の表"><div id="chart-container"></div></div>
             <div id="icon-legend" class="icon-legend"></div>
         </div>
         <div id="controls" class="controls">
@@ -215,13 +231,13 @@
             <div class="action-row">
                 <button id="save-btn">画像として保存</button>
                 <!-- Twitter-style share button (large) - keep anchor so widgets.js can enhance it but include inner structure so it looks correct without the script -->
-                <a id="tweet-btn" href="#" class="twitter-share-button" role="button" aria-label="ツイート" data-size="large">
+                <a id="tweet-btn" href="#" class="twitter-share-button" aria-label="XでツールのURLを共有" data-size="large">
                     <!-- Inline bird + text so the button looks native even before widgets.js runs -->
                     <span style="display:inline-flex;align-items:center;gap:8px;">
                         <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style="filter: drop-shadow(0 1px 0 rgba(0,0,0,0.15));">
                             <path d="M22.46 6c-.77.35-1.6.58-2.46.69a4.3 4.3 0 0 0 1.88-2.37 8.6 8.6 0 0 1-2.72 1.04 4.28 4.28 0 0 0-7.3 3.9A12.14 12.14 0 0 1 3.15 4.6a4.28 4.28 0 0 0 1.32 5.71c-.66-.02-1.28-.2-1.82-.5v.05c0 2.1 1.5 3.85 3.5 4.25-.34.1-.7.15-1.07.15-.26 0-.5-.03-.74-.07.5 1.6 2 2.77 3.76 2.8A8.58 8.58 0 0 1 2 19.54a12.1 12.1 0 0 0 6.56 1.92c7.88 0 12.2-6.53 12.2-12.2v-.56A8.72 8.72 0 0 0 22.46 6z"/>
                         </svg>
-                        <span style="font-weight:700;">ツイート</span>
+                        <span style="font-weight:700;">XでURLを共有</span>
                     </span>
                 </a>
             </div>
@@ -230,12 +246,29 @@
 </div>
 
 <!-- 相性選択モーダル -->
-<div id="matchup-modal" class="modal-overlay"><div class="modal-content modal-options-grid"></div></div>
+<div id="matchup-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="相性を入力">
+        <div class="modal-content manual-matchup-content">
+            <div id="matchup-options" class="modal-options-grid"></div>
+            <form id="manual-rate-form" class="input-forms">
+                <label for="manual-rate">相性（%）</label>
+                <input id="manual-rate" type="number" min="0" max="100" step="0.01" inputmode="decimal" required>
+                <button type="submit">設定</button>
+                <button id="clear-matchup" type="button">未入力に戻す</button>
+                <button type="button" data-close-modal>閉じる</button>
+            </form>
+        </div>
+    </div>
 <!-- キャラ選択モーダル (横長レイアウトに復元) -->
-<div id="char-select-modal" class="modal-overlay">
+<div id="char-select-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="リーダーを選択">
     <div class="modal-content char-select-content">
         <div class="char-select-left">
-            <h3>キャラクターを選択</h3>
+            <h3>リーダーを選択</h3>
+                <form id="leader-label-form" class="input-forms">
+                    <label for="leader-label">画像なしでリーダー名を設定（カード番号も可）</label>
+                    <input id="leader-label" type="text" maxlength="40" required>
+                    <button type="submit">設定</button>
+                    <button type="button" data-close-modal>閉じる</button>
+                </form>
             <!-- horizontal-grid を使ってアイコンを横並びに表示 -->
             <div id="preset-char-grid" class="horizontal-grid"></div>
             <!-- アップロードボタンをアイコンの下に配置 -->
@@ -285,16 +318,6 @@
         'img/紫黄ロシナンテ.png'
     ];
 
-    // ===== デフォルトキャラクター設定 =====
-    // ここの配列を編集すると、起動時に表示されるキャラクターと分布が変わります。
-    const DEFAULT_CHARACTERS = [
-        { src: PRESET_IMAGES[0], distribution: 25 },
-        { src: PRESET_IMAGES[1], distribution: 18 },
-        { src: PRESET_IMAGES[2], distribution: 13 },
-        { src: PRESET_IMAGES[3], distribution: 9 }
-    ];
-    // ===================================
-
     // Helper: extract filename (basename) from a src string. Keeps extension.
     function getFilenameFromSrc(src) {
         if (!src) return '';
@@ -306,27 +329,6 @@
             return parts[parts.length - 1] || s;
         } catch (e) { return src; }
     }
-
-    // ===== デフォルトの相性プリセット (画像ファイル名ベースで指定) =====
-    // Use filenames (as returned by getFilenameFromSrc) joined by '|' as keys, e.g.
-    // { '赤青エース.png|黒イム.png': '70' }
-    const DEFAULT_MATCHUPS_BY_NAME = {
-        // Imu (黒イム.png) beats Zoro (緑ゾロ.png) 75%
-        '黒イム.png|緑ゾロ.png': '75',
-        // Zoro (緑ゾロ.png) beats Ace (赤青エース.png) 55%
-        '緑ゾロ.png|赤青エース.png': '55',
-        // Ace (赤青エース.png) beats Roger (赤紫ロジャー.png) 60%
-        '赤青エース.png|赤紫ロジャー.png': '55',
-        // Zoro (緑ゾロ.png) beats Roger (赤紫ロジャー.png) 60%
-        '緑ゾロ.png|赤紫ロジャー.png': '60',
-        // Roger (赤紫ロジャー.png) beats Imu (黒イム.png) 60%
-        '赤紫ロジャー.png|黒イム.png': '55',
-    };
-
-    // Default "other" matchup per filename
-    const DEFAULT_OTHER_BY_NAME = {
-        // '赤青エース.png': '55'
-    };
 
     // Embed CSV used to drive initial matchups (rounded_matchups_5percent.csv)
     const INITIAL_MATCHUPS_CSV = `,紫エネル,黒黄ティーチ,黒ヤマト,青黄ナミ,紫黄ロシナンテ,緑青ルフィ,青バギー
@@ -374,7 +376,7 @@
     const distTotalEl = getEl('dist-total');
     const saveBtn = getEl('save-btn');
     const scoreMode = getEl('score-mode');
-    scoreMode.addEventListener('change', renderChart);
+    scoreMode.addEventListener('change', updateScoreColumn);
     const legendContainer = getEl('icon-legend');
     const uploadFromModalBtn = getEl('upload-from-modal-btn');
 
@@ -403,31 +405,113 @@
         } catch (e) { /* ignore */ }
     }
 
+    function hasChartInputs() {
+        return activeDistributions(state).some(value => value > 0) || Object.keys(state.drafts).length > 0 ||
+            Object.values(state.labels).some(Boolean) || Object.values(state.icons).some(Boolean) ||
+            Object.keys(state.matchups).length > 0 || Object.keys(state.otherMatchups).length > 0;
+    }
+
+    function resetChart(next) {
+        if (hasChartInputs() && !confirm('現在の表の入力を置き換えます。続けますか？')) return;
+        state = next;
+        charCountInput.value = String(state.charCount);
+        renderChart();
+    }
+
     createChartBtn.addEventListener('click', () => {
-        const count = parseInt(charCountInput.value, 10);
-        if (count > 0 && count <= 15) {
-            initializeState(count);
-            renderChart();
-        } else {
-            alert('1から15までの数値を入力してください。');
+        const count = Number(charCountInput.value);
+        if (!Number.isInteger(count) || count < 1 || count > 15 || count === state.charCount) return;
+        if (count < state.charCount && !confirm('末尾の行と相性を削除します。続けますか？')) {
+            charCountInput.value = String(state.charCount);
+            return;
         }
+        state = resizeState(count, state);
+        renderChart();
+    });
+    getEl('load-example-btn').addEventListener('click', () => resetChart(loadExample()));
+    getEl('clear-chart-btn').addEventListener('click', () => resetChart(resizeState(state.charCount)));
+
+    const manualRate = getEl('manual-rate');
+    const leaderLabel = getEl('leader-label');
+    let modalTrigger;
+
+    function openModal(modal, trigger, target) {
+        modalTrigger = trigger;
+        modal.classList.add('visible');
+        target.focus({ preventScroll: true });
+    }
+
+    function closeModal(modal) {
+        modal.classList.remove('visible');
+        if (modalTrigger?.isConnected) modalTrigger.focus();
+        modalTrigger = null;
+    }
+
+    for (const modal of [matchupModal, charSelectModal]) {
+        modal.addEventListener('click', event => { if (event.target === modal) closeModal(modal); });
+        modal.querySelector('[data-close-modal]').addEventListener('click', () => closeModal(modal));
+        modal.addEventListener('keydown', event => {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                closeModal(modal);
+            } else if (event.key === 'Tab') {
+                const focusable = [...modal.querySelectorAll('button:not([disabled]), input:not([disabled])')];
+                if (event.shiftKey && document.activeElement === focusable[0]) {
+                    event.preventDefault();
+                    focusable[focusable.length - 1].focus();
+                } else if (!event.shiftKey && document.activeElement === focusable[focusable.length - 1]) {
+                    event.preventDefault();
+                    focusable[0].focus();
+                }
+            }
+        });
+    }
+
+    getEl('manual-rate-form').addEventListener('submit', event => {
+        event.preventDefault();
+        const value = parseDistribution(manualRate.value);
+        if (value !== null) handleModalSelection(String(value));
+    });
+    getEl('clear-matchup').addEventListener('click', () => handleModalSelection(null));
+    getEl('leader-label-form').addEventListener('submit', event => {
+        event.preventDefault();
+        const label = leaderLabel.value.trim();
+        if (label) setLeader(currentEdit.index, null, label);
     });
 
-    imageUploadInput.addEventListener('change', e => {
-        if (!e.target.files[0]) return;
+    function leaderName(index) {
+        return state.labels[index] || getFilenameFromSrc(state.icons[index]).replace(/\.[^.]+$/, '') || `リーダー${index + 1}`;
+    }
+
+    function setLeader(index, src, label) {
+        if (!Number.isInteger(index) || index < 0 || index >= state.charCount) return;
+        const matchups = Object.keys(state.matchups).filter(pair => pair.split('-').map(Number).includes(index));
+        const replacesLeader = (state.labels[index] || state.icons[index]) && label !== leaderName(index);
+        if (replacesLeader && (matchups.length || state.otherMatchups[index] !== undefined)) {
+            if (!confirm('リーダーを変更すると、この行・列の相性は未入力に戻ります。続けますか？')) return;
+            matchups.forEach(key => { delete state.matchups[key]; });
+            delete state.otherMatchups[index];
+        }
+        state.icons[index] = src;
+        state.labels[index] = label;
+        closeModal(charSelectModal);
+        renderChart();
+        chartContainer.querySelector(`[data-leader-index="${index}"]`)?.focus();
+    }
+
+    imageUploadInput.addEventListener('change', event => {
+        const file = event.target.files[0];
+        event.target.value = '';
+        if (!file || currentEdit.type !== 'icon') return;
+        const index = currentEdit.index;
         const reader = new FileReader();
-        reader.onload = event => {
-            if (currentEdit.type === 'icon') {
-                state.icons[currentEdit.index] = event.target.result;
-                charSelectModal.classList.remove('visible');
-                renderChart();
+        reader.onload = () => {
+            if (charSelectModal.classList.contains('visible') && currentEdit.index === index) {
+                setLeader(index, reader.result, file.name.replace(/\.[^.]+$/, '').slice(0, 40));
             }
         };
-        reader.readAsDataURL(e.target.files[0]);
+        reader.readAsDataURL(file);
     });
-    
-    matchupModal.addEventListener('click', e => { if (e.target === matchupModal) matchupModal.classList.remove('visible'); });
-    charSelectModal.addEventListener('click', e => { if (e.target === charSelectModal) charSelectModal.classList.remove('visible'); });
     uploadFromModalBtn.addEventListener('click', () => imageUploadInput.click());
 
     // Helper: convert a Blob to a data:URL
@@ -466,6 +550,14 @@
     async function captureFullChart() {
         const original = getEl('chart-section');
         const clone = original.cloneNode(true);
+        clone.style.width = 'max-content';
+        clone.style.maxWidth = 'none';
+        clone.querySelector('#chart-wrapper').style.overflow = 'visible';
+        clone.querySelectorAll('.distribution-input').forEach(input => {
+            const span = document.createElement('span');
+            span.textContent = input.value + '%';
+            input.replaceWith(span);
+        });
 
         const offscreen = document.createElement('div');
         offscreen.style.position = 'fixed';
@@ -541,435 +633,56 @@
         }
     });
 
-    // Tweet button: try to upload image to Imgur (optional) then open Twitter intent with text+url+hashtag
-    // Delegate clicks on the tweet anchor so we remain robust if Twitter's widgets.js replaces the node.
-    document.addEventListener('click', async (evt) => {
-        const anchor = evt.target.closest ? evt.target.closest('#tweet-btn') : null;
-        if (!anchor) return;
-        evt.preventDefault();
+    // The X intent shares the public URL only. Saving an image is a separate action.
+    const shareButton = getEl('tweet-btn');
+    const publicPage = 'https://kelvee-eevee.github.io/OnePiece_Card_Compatibility_Table/';
+    shareButton.href = 'https://twitter.com/intent/tweet?text=' +
+        encodeURIComponent('相性表を作成しました！ #ワンピカ相性表メーカー') + '&url=' + encodeURIComponent(publicPage);
+    shareButton.target = '_blank';
+    shareButton.rel = 'noopener noreferrer';
 
-        // Generate image blob
-        let blob;
-        try {
-            blob = await captureFullChart();
-        } catch (err) {
-            const msg = (err && err.message) ? err.message : String(err);
-            // Detect common security/insecure error and show actionable instructions
-            if (/insecure/i.test(msg) || (err && err.name === 'SecurityError')) {
-                alert('画像の生成に失敗しました: ブラウザのセキュリティ制限の可能性があります。\n\n' +
-                    'このページを直接（file://）で開いている場合は、ローカルHTTPサーバーで配信して再試行してください。\n\n' +
-                    '例（PowerShell / コマンドプロンプト）：\npython -m http.server 8000\n\n' +
-                    'その後ブラウザで http://localhost:8000/ を開いてください。');
-                // Also show in-page warning to help the user
-                showFileProtocolWarningIfNeeded();
-                return;
-            }
-            alert('画像の生成に失敗しました: ' + msg);
-            return;
-        }
-
-        // Open Twitter intent with the page URL (Imgur upload removed)
-        const text = encodeURIComponent('相性表を作成しました！ #ワンピカ相性表メーカー');
-        const pageUrl = encodeURIComponent(window.location.href);
-        const twitterUrl = `https://twitter.com/intent/tweet?text=${text}&url=${pageUrl}`;
-        window.open(twitterUrl, '_blank');
-    });
-
-        // NOTE: intentionally not loading platform.twitter.com/widgets.js by default.
-        // The widgets script will rewrite/replace the anchor and insert a platform-specific
-        // widget (in your environment it produced a small pill-like button). To keep the
-        // custom large bird+label button that matches the '保存' control, we avoid loading
-        // the widgets script. If you later want the official Twitter/X widget, we can
-        // make this opt-in.
-
-    function initializeState(count) {
-        // count引数がある場合（再作成ボタン）は、以前のロジックで新しい表を作成
-        if (count) {
-            // Preserve previous state where possible by filename / index mapping
-            const prev = JSON.parse(JSON.stringify(state || {}));
-
-            // Create fresh skeleton
-            state = { charCount: count, icons: {}, distributions: {}, matchups: {}, otherMatchups: {} };
-            // Fill icons in order from PRESET_IMAGES (wrap if necessary)
-            for (let i = 0; i < count; i++) {
-                state.icons[i] = PRESET_IMAGES[i % PRESET_IMAGES.length];
-            }
-
-            // Start with empty per-character distributions. We'll copy preserved values below
-            // and allocate the remaining percent to newly added characters without exceeding 100%.
-            for (let i = 0; i < count; i++) state.distributions[i] = undefined;
-            state.distributions.other = undefined;
-
-            // Build name->index maps for prev and new states (for filename-based matching)
-            try {
-                const prevNameToIndex = {};
-                const newNameToIndex = {};
-                if (prev && prev.icons) {
-                    Object.entries(prev.icons).forEach(([k, v]) => {
-                        const name = getFilenameFromSrc(v || '');
-                        if (name) prevNameToIndex[name] = Number(k);
-                    });
-                }
-                Object.entries(state.icons).forEach(([k, v]) => {
-                    const name = getFilenameFromSrc(v || '');
-                    if (name) newNameToIndex[name] = Number(k);
-                });
-
-                // Copy distributions: prefer filename-match, then index-match. Leave unassigned slots undefined for now.
-                if (prev && prev.distributions) {
-                    Object.entries(prev.distributions).forEach(([k, v]) => {
-                        if (k === 'other') return; // handled below
-                        const idx = Number(k);
-                        const prevName = prev.icons && prev.icons[idx] ? getFilenameFromSrc(prev.icons[idx]) : null;
-                        if (prevName && newNameToIndex[prevName] !== undefined) {
-                            state.distributions[newNameToIndex[prevName]] = Number(v || 0);
-                        } else if (idx < count) {
-                            // same index exists in new state
-                            state.distributions[idx] = Number(v || 0);
-                        }
-                    });
-                    // preserve 'other' distribution if user set it previously (we'll respect it where possible)
-                    if (prev.distributions.other !== undefined) state.distributions.other = Number(prev.distributions.other || 0);
-                }
-
-                // Copy otherMatchups by filename then by index
-                if (prev && prev.otherMatchups) {
-                    Object.entries(prev.otherMatchups).forEach(([k, v]) => {
-                        const idx = Number(k);
-                        const prevName = prev.icons && prev.icons[idx] ? getFilenameFromSrc(prev.icons[idx]) : null;
-                        if (prevName && newNameToIndex[prevName] !== undefined) {
-                            state.otherMatchups[newNameToIndex[prevName]] = v;
-                        } else if (idx < count) {
-                            state.otherMatchups[idx] = v;
-                        }
-                    });
-                }
-
-                // Copy pairwise matchups: prefer filename mapping
-                if (prev && prev.matchups) {
-                    Object.entries(prev.matchups).forEach(([pair, val]) => {
-                        const parts = pair.split('-').map(s => Number(s));
-                        if (parts.length !== 2) return;
-                        const [r, c] = parts;
-                        const nameR = prev.icons && prev.icons[r] ? getFilenameFromSrc(prev.icons[r]) : null;
-                        const nameC = prev.icons && prev.icons[c] ? getFilenameFromSrc(prev.icons[c]) : null;
-                        if (nameR && nameC && newNameToIndex[nameR] !== undefined && newNameToIndex[nameC] !== undefined) {
-                            state.matchups[`${newNameToIndex[nameR]}-${newNameToIndex[nameC]}`] = val;
-                        } else if (r < count && c < count) {
-                            // fallback: same indices available
-                            state.matchups[`${r}-${c}`] = val;
-                        }
-                    });
-                }
-
-                // --- Ensure total distribution for characters never exceeds 100% when adding new characters ---
-                // Strategy:
-                // 1) Keep any preserved per-character values (copied above).
-                // 2) If prev.distributions.other was present, try to respect it; if that causes total>100,
-                //    scale down character values proportionally so (sum(chars) + other) == 100.
-                // 3) For newly added/unassigned character slots, allocate the remaining percentage evenly
-                //    (if any). If none remains, set them to 0.
-                {
-                    const assignedIndices = [];
-                    const unassignedIndices = [];
-                    for (let i = 0; i < count; i++) {
-                        if (state.distributions[i] !== undefined) assignedIndices.push(i);
-                        else unassignedIndices.push(i);
-                    }
-                    let assignedSum = assignedIndices.reduce((s, idx) => s + Number(state.distributions[idx] || 0), 0);
-                    const preservedOther = (prev && prev.distributions && prev.distributions.other !== undefined)
-                        ? Number(prev.distributions.other || 0) : undefined;
-
-                    if (preservedOther !== undefined) {
-                        // If assigned + preservedOther > 100, scale assigned values down to fit
-                        if (assignedSum + preservedOther > 100) {
-                            const capacity = Math.max(0, 100 - preservedOther);
-                            if (assignedSum > 0) {
-                                const factor = capacity / assignedSum;
-                                // scale and floor, then distribute remainder
-                                let acc = 0;
-                                assignedIndices.forEach(idx => {
-                                    const v = Math.floor(Number(state.distributions[idx] || 0) * factor);
-                                    state.distributions[idx] = v;
-                                    acc += v;
-                                });
-                                let rem = capacity - acc;
-                                let k = 0;
-                                while (rem > 0 && k < assignedIndices.length) {
-                                    state.distributions[assignedIndices[k]] += 1;
-                                    rem--; k++;
-                                }
-                            }
-                        }
-                        // Allocate 70% of the previous 'other' to newly added characters (split evenly).
-                        // The remaining 30% stays as 'other'. This prevents new chars getting 0%.
-                        const numNew = unassignedIndices.length;
-                        const allocateFromOther = Math.floor((preservedOther * 50) / 100); // integer percent
-                        if (numNew > 0 && allocateFromOther > 0) {
-                            const baseAlloc = Math.floor(allocateFromOther / numNew);
-                            let remAlloc = allocateFromOther - baseAlloc * numNew;
-                            unassignedIndices.forEach(idx => {
-                                const add = baseAlloc + (remAlloc > 0 ? 1 : 0);
-                                state.distributions[idx] = add;
-                                if (remAlloc > 0) remAlloc--;
-                            });
-                        } else {
-                            // no room or nothing to allocate
-                            unassignedIndices.forEach(i => state.distributions[i] = 0);
-                        }
-                        // reduce 'other' by the allocated amount (leftover becomes 30% approx)
-                        state.distributions.other = Math.max(0, preservedOther - allocateFromOther);
-                    } else {
-                        // No preserved 'other' — allocate remaining percentage to unassigned indices evenly
-                        let remaining = Math.max(0, 100 - assignedSum);
-                        if (unassignedIndices.length > 0) {
-                            const baseAlloc = Math.floor(remaining / unassignedIndices.length);
-                            let rem = remaining - baseAlloc * unassignedIndices.length;
-                            unassignedIndices.forEach(idx => {
-                                state.distributions[idx] = baseAlloc + (rem > 0 ? 1 : 0);
-                                if (rem > 0) rem--;
-                            });
-                        }
-                        // Recompute assigned sum and set 'other' to whatever is left
-                        const finalSum = Array.from({ length: count }).reduce((s, _, i) => s + Number(state.distributions[i] || 0), 0);
-                        state.distributions.other = Math.max(0, 100 - finalSum);
-                    }
-                }
-
-                // If distributions sum is off, recompute 'other'
-                computeOtherDistribution();
-            } catch (e) {
-                // if anything goes wrong, fall back to fresh state (non-fatal)
-            }
-
-        } else { // count引数がない場合（初回起動時）は、デフォルトキャラクターを読み込む
-            // If we have an embedded CSV, prefer initializing from that CSV so initial
-            // matchups reflect the provided data. Otherwise fall back to DEFAULT_CHARACTERS.
-            if (INITIAL_MATCHUPS_CSV) {
-                const parsed = parseInitialMatchupsCSV(INITIAL_MATCHUPS_CSV);
-                if (parsed && parsed.headers && parsed.matrix) {
-                    const headers = parsed.headers;
-                    const matrix = parsed.matrix;
-                    const count = headers.length;
-                    state = { charCount: count, icons: {}, distributions: {}, matchups: {}, otherMatchups: {} };
-
-                    // Try to match header names to preset image filenames. If not found, leave icon undefined.
-                    for (let i = 0; i < count; i++) {
-                        const name = headers[i];
-                        const matchSrc = PRESET_IMAGES.find(s => getFilenameFromSrc(s || '').includes(name));
-                        state.icons[i] = matchSrc || null;
-                    }
-
-                    // Set distributions as requested:
-                    // - 'その他' = 40%
-                    // - 'ルフィ' と 'バギー' = 5% each (match by name containing these substrings)
-                    // - all other characters = 10% each
-                    // If the headers don't match the expected names exactly, matching is fuzzy via substring.
-                    const desiredOther = 40;
-                    const desiredCharsTotal = 100 - desiredOther; // 60
-                    state.distributions.other = desiredOther;
-                    let assignedSum = 0;
-                    const luffyKeywords = ['ルフィ'];
-                    const buggyKeywords = ['バギー'];
-                    const specialAssigned = [];
-                    for (let i = 0; i < count; i++) {
-                        const name = headers[i] || '';
-                        const lower = String(name);
-                        // Luffy or Buggy get 5%
-                        const isLuffy = luffyKeywords.some(k => lower.includes(k));
-                        const isBuggy = buggyKeywords.some(k => lower.includes(k));
-                        if (isLuffy || isBuggy) {
-                            state.distributions[i] = 5;
-                            assignedSum += 5;
-                            specialAssigned.push(i);
-                        } else {
-                            state.distributions[i] = 10;
-                            assignedSum += 10;
-                        }
-                    }
-                    // If rounding left us off from the desiredCharsTotal (e.g., headers missing), adjust
-                    let diff = desiredCharsTotal - assignedSum;
-                    if (diff !== 0) {
-                        // Try to adjust non-special entries first
-                        const adjustable = [];
-                        for (let i = 0; i < count; i++) if (!specialAssigned.includes(i)) adjustable.push(i);
-                        if (adjustable.length === 0) {
-                            // If all are special (unlikely), adjust any index
-                            for (let i = 0; i < count; i++) adjustable.push(i);
-                        }
-                        let k = 0;
-                        // Distribute positive or negative diff by ±1 until balanced
-                        while (diff !== 0 && adjustable.length > 0) {
-                            const idx = adjustable[k % adjustable.length];
-                            if (diff > 0) {
-                                state.distributions[idx] += 1; diff -= 1;
-                            } else {
-                                // only decrement if value > 0
-                                if (state.distributions[idx] > 0) { state.distributions[idx] -= 1; diff += 1; }
-                            }
-                            k++;
-                            // safety: break if loop runs excessively
-                            if (k > 1000) break;
-                        }
-                    }
-                    charCountInput.value = count;
-                    // ensure 'other' stays consistent
-                    computeOtherDistribution();
-
-                    // Fill pairwise matchups from CSV matrix
-                    for (let r = 0; r < matrix.length && r < count; r++) {
-                        for (let c = 0; c < matrix[r].length && c < count; c++) {
-                            const pct = matrix[r][c] || 50;
-                            const key = percentToKey(pct);
-                            state.matchups[`${r}-${c}`] = key;
-                        }
-                    }
-                } else {
-                    // parsing failed: fall back to DEFAULT_CHARACTERS behaviour below
-                    (function fallback() {
-                        const defaultCount = DEFAULT_CHARACTERS.length;
-                        state = { charCount: defaultCount, icons: {}, distributions: {}, matchups: {}, otherMatchups: {} };
-                        let charactersDistSum = 0;
-                        DEFAULT_CHARACTERS.forEach((char, index) => {
-                            state.icons[index] = char.src;
-                            state.distributions[index] = Number(char.distribution);
-                            charactersDistSum += Number(char.distribution);
-                        });
-                        state.distributions.other = 100 - charactersDistSum;
-                        charCountInput.value = defaultCount;
-                        computeOtherDistribution();
-                        try {
-                            const nameToIndex = {};
-                            for (let i = 0; i < defaultCount; i++) {
-                                const name = getFilenameFromSrc(state.icons[i] || '');
-                                if (name) nameToIndex[name] = i;
-                            }
-                            Object.entries(DEFAULT_MATCHUPS_BY_NAME).forEach(([key, val]) => {
-                                if (!key) return;
-                                const parts = key.split('|').map(s => s.trim()).filter(Boolean);
-                                if (parts.length < 2) return;
-                                const n1 = parts[0];
-                                const n2 = parts[1];
-                                const i1 = nameToIndex[n1];
-                                const i2 = nameToIndex[n2];
-                                if (i1 === undefined || i2 === undefined) return;
-                                state.matchups[`${i1}-${i2}`] = val;
-                                const oppositeVal = 100 - (COMPATIBILITY_MAP[val] || Number(val) || 50);
-                                const oppositeIcon = Object.keys(COMPATIBILITY_MAP).find(k => (COMPATIBILITY_MAP[k] || Number(k)) === oppositeVal) || DEFAULT_KEY;
-                                state.matchups[`${i2}-${i1}`] = oppositeIcon;
-                            });
-                            Object.entries(DEFAULT_OTHER_BY_NAME).forEach(([name, val]) => {
-                                const idx = nameToIndex[name];
-                                if (idx !== undefined) state.otherMatchups[idx] = val;
-                            });
-                        } catch (e) { /* non-fatal */ }
-                    })();
-                }
-            } else {
-                // No CSV available: existing default behavior
-                const defaultCount = DEFAULT_CHARACTERS.length;
-                state = { charCount: defaultCount, icons: {}, distributions: {}, matchups: {}, otherMatchups: {} };
-                
-                let charactersDistSum = 0;
-                DEFAULT_CHARACTERS.forEach((char, index) => {
-                    state.icons[index] = char.src;
-                    state.distributions[index] = Number(char.distribution);
-                    charactersDistSum += Number(char.distribution);
-                });
-                
-                state.distributions.other = 100 - charactersDistSum;
-                charCountInput.value = defaultCount; // キャラ数入力欄の数値を更新
-                // 念のため再計算
-                computeOtherDistribution();
-
-                // Populate initial matchups based on filenames (if DEFAULT_MATCHUPS_BY_NAME / DEFAULT_OTHER_BY_NAME provided)
-                try {
-                    const nameToIndex = {};
-                    for (let i = 0; i < defaultCount; i++) {
-                        const name = getFilenameFromSrc(state.icons[i] || '');
-                        if (name) nameToIndex[name] = i;
-                    }
-
-                    Object.entries(DEFAULT_MATCHUPS_BY_NAME).forEach(([key, val]) => {
-                        if (!key) return;
-                        const parts = key.split('|').map(s => s.trim()).filter(Boolean);
-                        if (parts.length < 2) return;
-                        const n1 = parts[0];
-                        const n2 = parts[1];
-                        const i1 = nameToIndex[n1];
-                        const i2 = nameToIndex[n2];
-                        if (i1 === undefined || i2 === undefined) return;
-                        state.matchups[`${i1}-${i2}`] = val;
-                        // compute opposite
-                        const oppositeVal = 100 - (COMPATIBILITY_MAP[val] || Number(val) || 50);
-                        const oppositeIcon = Object.keys(COMPATIBILITY_MAP).find(k => (COMPATIBILITY_MAP[k] || Number(k)) === oppositeVal) || DEFAULT_KEY;
-                        state.matchups[`${i2}-${i1}`] = oppositeIcon;
-                    });
-
-                    Object.entries(DEFAULT_OTHER_BY_NAME).forEach(([name, val]) => {
-                        const idx = nameToIndex[name];
-                        if (idx !== undefined) state.otherMatchups[idx] = val;
-                    });
-                } catch (e) { /* non-fatal */ }
+    function resizeState(count, previous = {}) {
+        const next = {
+            charCount: count, icons: {}, labels: {}, distributions: {}, drafts: {},
+            matchups: {}, otherMatchups: {}, example: previous.example ?? false,
+        };
+        for (let i = 0; i < count; i++) {
+            next.icons[i] = previous.icons?.[i] ?? null;
+            next.labels[i] = previous.labels?.[i] ?? '';
+            next.distributions[i] = previous.distributions?.[i] ?? 0;
+            if (previous.drafts?.[i] !== undefined) next.drafts[i] = previous.drafts[i];
+            if (previous.otherMatchups?.[i] !== undefined) next.otherMatchups[i] = previous.otherMatchups[i];
+            for (let j = 0; j < count; j++) {
+                const pair = `${i}-${j}`;
+                if (previous.matchups?.[pair] !== undefined) next.matchups[pair] = previous.matchups[pair];
             }
         }
+        next.distributions.other = Math.max(0, 100 - activeDistributions(next).reduce((a, b) => a + b, 0));
+        return next;
     }
 
-    // Try to fetch remote images and convert them to data URLs to avoid CORS/tainted canvas issues.
-    async function preloadPresetImages() {
-        const cacheKey = 'aishou_preset_cache_v1';
-        let cacheMap = {};
-        try { cacheMap = JSON.parse(localStorage.getItem(cacheKey) || '{}'); } catch (e) { cacheMap = {}; }
-
-        const convertPromises = PRESET_IMAGES.map(async (src, i) => {
-            // If it's already a data URL, leave it
-            if (/^data:/i.test(src)) return src;
-
-            // For relative/local paths (img/...), prefer to leave them as-is (they work when served via HTTP).
-            // If we have a cached data URL for the same original src, use it — this helps when running from file://
-            if (!/^(https?:)?\/\//i.test(src)) {
-                return cacheMap[src] || src;
+    function loadExample() {
+        const { headers, matrix } = parseInitialMatchupsCSV(INITIAL_MATCHUPS_CSV);
+        const example = resizeState(headers.length);
+        example.example = true;
+        for (let r = 0; r < headers.length; r++) {
+            example.labels[r] = headers[r];
+            example.icons[r] = PRESET_IMAGES.find(src => getFilenameFromSrc(src) === headers[r] + '.png') ?? null;
+            example.distributions[r] = r < 5 ? 10 : 5;
+            for (let c = 0; c < headers.length; c++) {
+                if (r !== c && Number.isFinite(matrix[r]?.[c])) example.matchups[`${r}-${c}`] = percentToKey(matrix[r][c]);
             }
-
-            // If we cached this remote URL before, use the cached data URL
-            if (cacheMap[src]) return cacheMap[src];
-
-            try {
-                const controller = new AbortController();
-                const timeoutId = setTimeout(() => controller.abort(), 5000);
-                const res = await fetch(src, { mode: 'cors', signal: controller.signal });
-                clearTimeout(timeoutId);
-                if (!res.ok) return src;
-                const blob = await res.blob();
-                const dataUrl = await new Promise((resolve, reject) => {
-                    const reader = new FileReader();
-                    reader.onerror = () => reject(src);
-                    reader.onload = () => resolve(reader.result);
-                    reader.readAsDataURL(blob);
-                });
-                // Cache the converted data URL
-                try { cacheMap[src] = dataUrl; } catch (e) { /* ignore storage errors */ }
-                return dataUrl;
-            } catch (e) {
-                // on any error, keep original src
-                return src;
-            }
-        });
-
-        const results = await Promise.all(convertPromises);
-        // Replace PRESET_IMAGES entries with converted data URLs where available
-        for (let i = 0; i < results.length; i++) PRESET_IMAGES[i] = results[i];
-
-        // Persist cacheMap back to localStorage (best-effort)
-        try { localStorage.setItem(cacheKey, JSON.stringify(cacheMap)); } catch (e) { /* ignore */ }
+        }
+        return resizeState(headers.length, example);
     }
 
     function createModalOptions() {
-        const matchupModalContent = matchupModal.querySelector('.modal-content');
+        const matchupModalContent = getEl('matchup-options');
         matchupModalContent.innerHTML = '';
         // Let CSS grid place items naturally; each option shows an emoji and the percent below it
         ICONS.forEach((key) => {
-            const option = document.createElement('div');
+            const option = document.createElement('button');
+            option.type = 'button';
             option.className = 'modal-option';
             const label = document.createElement('div');
             label.textContent = ICON_DISPLAY[key] || DEFAULT_SYMBOL;
@@ -990,7 +703,8 @@
         const presetGrid = getEl('preset-char-grid');
         presetGrid.innerHTML = '';
         PRESET_IMAGES.forEach(src => {
-            const iconDiv = document.createElement('div');
+            const iconDiv = document.createElement('button');
+            iconDiv.type = 'button';
             iconDiv.className = 'preset-char-icon';
             // arrange icon vertically (no caption)
             iconDiv.style.display = 'flex';
@@ -1002,14 +716,14 @@
             if (/^(https?:)?\/\//i.test(src)) img.crossOrigin = 'anonymous';
             img.src = src;
             // Keep alt minimal to avoid showing filenames in the UI
-            try { img.alt = ''; } catch (e) {}
+            const name = getFilenameFromSrc(src).replace(/\.[^.]+$/, '');
+            img.alt = name;
+            iconDiv.setAttribute('aria-label', name);
             iconDiv.appendChild(img);
 
             iconDiv.addEventListener('click', () => {
                 if (currentEdit.type === 'icon') {
-                    state.icons[currentEdit.index] = src;
-                    charSelectModal.classList.remove('visible');
-                    renderChart();
+                    setLeader(currentEdit.index, src, name);
                 }
             });
             // Do not set title to avoid tooltip showing the filename
@@ -1030,6 +744,7 @@
 
     function renderChart() {
         chartContainer.innerHTML = '';
+        getEl('chart-example-note').classList.toggle('hidden', !state.example);
         const { charCount } = state;
         const gridColumns = charCount + 3;
         chartContainer.style.gridTemplateColumns = `repeat(${gridColumns}, var(--cell-size))`;
@@ -1066,8 +781,11 @@
 
     function updateTotalDistribution() {
         const total = activeDistributions(state).reduce((a, b) => a + b, 0) + state.distributions.other;
-        const invalid = Math.abs(total - 100) > DIST_EPSILON;
-        distTotalEl.textContent = `合計分布: ${formatDistribution(total)}%${invalid ? '（100%に調整してください）' : ''}`;
+        const hasDraft = Object.keys(state.drafts).length > 0;
+        const invalid = hasDraft || Math.abs(total - 100) > DIST_EPSILON;
+        const label = hasDraft ? '分布は0〜100を小数第2位までで入力してください。'
+            : `合計分布: ${formatDistribution(total)}%${invalid ? '（100%に調整してください）' : ''}`;
+        distTotalEl.textContent = label;
         distTotalEl.classList.toggle('error', invalid);
         saveBtn.disabled = invalid;
     }
@@ -1087,7 +805,8 @@
     }
 
     function createCell({ text = '', className = '', content, onClick } = {}) {
-        const cell = document.createElement('div');
+        const cell = document.createElement(onClick ? 'button' : 'div');
+        if (onClick) cell.type = 'button';
         cell.className = `grid-cell ${className}`;
         if (text) cell.textContent = text;
         if (content) cell.appendChild(content);
@@ -1095,296 +814,177 @@
         return cell;
     }
 
-    function createDistributionCell(index) {
-        // 'other' remains read-only and displays computed percent
-        if (index === 'other') {
-            const span = document.createElement('span');
-            const val = (state.distributions.other !== undefined) ? Number(state.distributions.other) : 0;
-            span.textContent = `${formatDistribution(val)}%`;
-            span.className = 'distribution-label';
-            return createCell({ content: span, className: 'other-cell' });
-        }
-
-        // Create a cell that shows the percentage text. A hidden select inside allows editing when clicked.
-        const cellDisplay = document.createElement('div');
-    cellDisplay.style.width = '100%';
-    cellDisplay.style.height = '100%';
-    cellDisplay.style.boxSizing = 'border-box';
-    cellDisplay.style.overflow = 'hidden';
-        cellDisplay.style.display = 'flex';
-    cellDisplay.style.alignItems = 'center';
-    cellDisplay.style.justifyContent = 'center';
-    cellDisplay.style.paddingRight = '20px';
-
-    const percentText = document.createElement('span');
-    percentText.textContent = (state.distributions[index] !== undefined) ? `${state.distributions[index]}%` : '0%';
-    percentText.style.pointerEvents = 'none';
-    percentText.style.fontSize = '1.0rem';
-    percentText.style.fontWeight = '700';
-    percentText.style.zIndex = '2';
-    percentText.style.position = 'relative';
-    percentText.style.left = '0';
-    percentText.style.paddingRight = '8px';
-    // Always show numeric percentage fully; avoid truncation/ellipsis so numbers remain readable
-    percentText.style.display = 'inline-block';
-    // move the percent text slightly right so it sits nearer the select arrow
-    percentText.style.maxWidth = 'calc(var(--cell-size) - 20px)';
-    percentText.style.marginLeft = '6px';
-    percentText.style.overflow = 'visible';
-    percentText.style.textOverflow = 'clip';
-    percentText.style.whiteSpace = 'nowrap';
-
-        const select = document.createElement('select');
-        select.className = 'distribution-select';
-        select.style.position = 'absolute';
-        select.style.opacity = '0';
-        select.style.pointerEvents = 'none';
-        for (let v = 0; v <= 100; v += 5) {
-            const opt = document.createElement('option');
-            opt.value = String(v);
-            opt.textContent = String(v);
-            select.appendChild(opt);
-        }
-        // Add a custom option at the end
-        const customOpt = document.createElement('option');
-        customOpt.value = 'custom';
-        customOpt.textContent = 'カスタム...';
-        select.appendChild(customOpt);
-        select.value = String(state.distributions[index] || 0);
-
-        select.addEventListener('change', e => {
-            const raw = e.target.value;
-            if (raw === 'custom') {
-                const input = prompt('カスタム値を入力してください（0〜100）');
-                if (input === null) { select.value = String(state.distributions[index] || 0); return; }
-                const n = parseDistribution(input);
-                if (n === null) { alert('0〜100の数値を小数第2位までで入力してください'); select.value = String(state.distributions[index] || 0); return; }
-                state.distributions[index] = n;
-                percentText.textContent = n + '%';
-                computeOtherDistribution();
-                renderChart();
-                return;
-            }
-            const val = Number(raw);
-            state.distributions[index] = val;
-            percentText.textContent = val + '%';
-            computeOtherDistribution();
-            renderChart();
+    function updateScoreColumn() {
+        const includeMirror = scoreMode.value === 'include';
+        const heading = chartContainer.querySelector('.win-rate-header');
+        if (heading) heading.textContent = includeMirror ? '総合勝率\nミラー込み' : '勝率\nミラー除外';
+        const remainder = chartContainer.querySelector('.distribution-remainder');
+        if (remainder) remainder.textContent = `${formatDistribution(state.distributions.other)}%`;
+        chartContainer.querySelectorAll('.win-rate-cell').forEach((cell, row) => {
+            cell.textContent = winRateText(row, includeMirror);
         });
-
-        // Build outer cell. We'll allow two interaction zones:
-        // - clicking the select arrow (we'll show the select over the right edge) opens native dropdown
-        // - clicking the rest of the cell opens a numeric prompt for direct input
-        const outer = createCell({ content: cellDisplay });
-        cellDisplay.appendChild(percentText);
-
-    // Create a thin vertical button at the right edge with a V-shaped icon.
-    const selectWrapper = document.createElement('div');
-    selectWrapper.style.position = 'absolute';
-    selectWrapper.style.right = '0px';
-    selectWrapper.style.top = '0px';
-    selectWrapper.style.bottom = '0px';
-    selectWrapper.style.width = '16px';
-    selectWrapper.style.overflow = 'hidden';
-    selectWrapper.style.borderRadius = '0';
-    selectWrapper.style.background = 'rgba(255,255,255,0.03)';
-    selectWrapper.style.borderLeft = '1px solid rgba(255,255,255,0.04)';
-    selectWrapper.style.display = 'flex';
-    selectWrapper.style.alignItems = 'center';
-    selectWrapper.style.justifyContent = 'center';
-    // Hide the native select visually (we'll trigger it programmatically) so only our V icon is visible
-    select.style.opacity = '0';
-    select.style.pointerEvents = 'none';
-    selectWrapper.appendChild(select);
-
-    // Custom vertical button that shows a V-shaped chevron icon
-    const customBtn = document.createElement('div');
-    customBtn.style.position = 'absolute';
-    customBtn.style.right = '0px';
-    customBtn.style.top = '0px';
-    customBtn.style.bottom = '0px';
-    customBtn.style.width = '16px';
-    customBtn.style.display = 'flex';
-    customBtn.style.alignItems = 'center';
-    customBtn.style.justifyContent = 'center';
-    customBtn.style.cursor = 'pointer';
-    customBtn.style.background = 'transparent';
-    customBtn.style.paddingRight = '2px';
-    customBtn.style.borderRadius = '0';
-    customBtn.setAttribute('aria-label', '分布を選択');
-    // SVG V-shaped icon (down chevron style)
-    customBtn.innerHTML = `<svg width="12" height="12" viewBox="0 0 12 12" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><polyline points="2,4 6,8 10,4" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-    // When custom button clicked, programmatically open the select
-    customBtn.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        try {
-            // Try to synthesize a mousedown which often opens the native select
-            const me = new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window });
-            select.dispatchEvent(me);
-            select.focus();
-            // As a fallback, temporarily enable pointer events and click
-            setTimeout(() => {
-                select.style.pointerEvents = 'auto';
-                select.style.opacity = '0.01';
-                select.click();
-                setTimeout(() => { select.style.pointerEvents = 'none'; select.style.opacity = '0'; }, 200);
-            }, 10);
-        } catch (e) {
-            // ignore
-        }
-    });
-    cellDisplay.appendChild(customBtn);
-    // Style the select so the arrow area is clearly visible and tappable
-    select.style.opacity = '1';
-    select.style.pointerEvents = 'auto';
-    // Make the native select just wide enough for the native arrow — keep it minimally intrusive
-    select.style.width = '18px';
-    select.style.height = '100%';
-    select.style.writingMode = 'vertical-rl';
-    select.style.textOrientation = 'mixed';
-    select.style.background = 'transparent';
-    // Hide the select's text so only the native arrow is visible; keep arrow usable.
-    // Hide the select's visible text reliably while keeping the native arrow visible.
-    select.style.color = 'transparent';
-    select.style.textShadow = 'none';
-    select.style.border = 'none';
-    select.style.overflow = 'hidden';
-    select.style.textIndent = '9999px';
-    select.style.whiteSpace = 'nowrap';
-    select.style.appearance = 'menulist-button';
-    select.style.webkitAppearance = 'menulist-button';
-    select.style.textAlign = 'right';
-    select.style.paddingRight = '6px';
-    // Make the select look like a small button: hide its text but show native arrow
-    selectWrapper.style.boxShadow = 'inset 0 0 0 1px rgba(255,255,255,0.02)';
-    selectWrapper.style.cursor = 'pointer';
-    selectWrapper.style.alignItems = 'center';
-    selectWrapper.style.paddingRight = '1px';
-
-        // Ensure percent text appears above the select visually
-        percentText.style.zIndex = '2';
-        selectWrapper.style.zIndex = '1';
-
-        // Clicking the selectWrapper opens native dropdown (just focus the select)
-        select.addEventListener('mousedown', e => {
-            // allow default behavior to open native dropdown
-            e.stopPropagation();
-        });
-
-        // Clicking the visible percent area (outer) opens a numeric prompt for direct input
-        outer.addEventListener('click', (e) => {
-            // If the click was inside the selectWrapper, let native select handle it
-            if (e.target === select || select.contains(e.target) || selectWrapper.contains(e.target)) return;
-            const input = prompt('直接値を入力してください（0〜100）', String(state.distributions[index] || 0));
-            if (input === null) return;
-            const n = parseDistribution(input);
-            if (n === null) { alert('0〜100の数値を小数第2位までで入力してください'); return; }
-            state.distributions[index] = n;
-            percentText.textContent = n + '%';
-            computeOtherDistribution();
-            renderChart();
-        });
-
-        cellDisplay.appendChild(selectWrapper);
-        return outer;
+        updateTotalDistribution();
     }
 
-    function createIconCell(index, isHeader = false) {
+    function createDistributionCell(index) {
+        if (index === 'other') {
+            const span = document.createElement('span');
+            span.className = 'distribution-label distribution-remainder';
+            span.textContent = `${formatDistribution(state.distributions.other)}%`;
+            return createCell({ content: span, className: 'other-cell' });
+        }
+        const field = document.createElement('input');
+        field.type = 'number';
+        field.className = 'distribution-input';
+        field.min = 0;
+        field.max = 100;
+        field.step = 0.01;
+        field.required = true;
+        field.inputMode = 'decimal';
+        field.value = state.drafts[index] ?? state.distributions[index];
+        field.setAttribute('aria-label', `分布（%）: ${leaderName(index)}`);
+        field.setAttribute('aria-describedby', 'distribution-help');
+        field.setAttribute('aria-invalid', String(state.drafts[index] !== undefined));
+        field.addEventListener('input', () => {
+            const value = parseDistribution(field.value);
+            if (value === null) state.drafts[index] = field.value;
+            else {
+                delete state.drafts[index];
+                state.distributions[index] = value;
+            }
+            field.setAttribute('aria-invalid', String(value === null));
+            computeOtherDistribution();
+            updateScoreColumn();
+        });
+        field.addEventListener('keydown', event => {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                if (field.reportValidity()) field.blur();
+            }
+        });
+
+        return createCell({ content: field });
+    }
+
+    function createIconCell(index) {
         const iconSrc = state.icons[index];
+        const name = leaderName(index);
         const content = document.createElement(iconSrc ? 'img' : 'span');
         if (iconSrc) {
-            // Only set crossOrigin for remote images; local relative paths or data: should not set it
-            if (/^(https?:)?\/\//i.test(iconSrc)) content.crossOrigin = 'anonymous';
             content.src = iconSrc;
-            try { content.alt = getFilenameFromSrc(iconSrc); } catch (e) { /* ignore */ }
-        } else content.textContent = '+';
-        const cell = createCell({ content, className: 'char-icon-slot' });
-        try { cell.title = getFilenameFromSrc(iconSrc); } catch (e) { /* ignore */ }
-        // Allow editing the character by clicking the icon whether it's in the top row or the left column
-        cell.addEventListener('click', () => {
+            content.alt = name;
+        } else {
+            content.textContent = state.labels[index] || '+';
+            content.className = 'leader-label';
+        }
+        const cell = createCell({ content, className: 'char-icon-slot', onClick: () => {
             currentEdit = { type: 'icon', index };
-            charSelectModal.classList.add('visible');
-        });
+            leaderLabel.value = state.labels[index] || '';
+            openModal(charSelectModal, cell, leaderLabel);
+        } });
+        cell.title = name;
+        cell.dataset.leaderIndex = index;
+        cell.setAttribute('aria-label', `編集：${name}`);
         return cell;
     }
 
-    function createMatchupCell(r, c) {
-        // For same-character matchup, show the default icon symbol (ー) instead of a dash
-        if (r === c) {
-            const wrapper = document.createElement('div');
-            const sym = document.createElement('div'); sym.textContent = DEFAULT_SYMBOL; sym.style.fontSize = '1.2rem';
-            const pct = document.createElement('div'); pct.textContent = (COMPATIBILITY_MAP[DEFAULT_KEY] || 50) + '%'; pct.style.fontSize = '0.75rem'; pct.style.marginTop = '4px'; pct.style.opacity = '0.9'; pct.style.color = '#ffd';
-            wrapper.appendChild(sym); wrapper.appendChild(pct);
-            return createCell({ content: wrapper, className: 'data-cell disabled' });
+    function createRateDisplay(key) {
+        const span = document.createElement('div');
+        if (key === undefined) {
+            span.textContent = '未入力';
+            span.className = 'unknown-rate';
+            return span;
         }
-        const key = state.matchups[`${r}-${c}`] || DEFAULT_KEY;
-        const wrapper = document.createElement('div');
-        const sym = document.createElement('div'); sym.textContent = ICON_DISPLAY[key] || DEFAULT_SYMBOL; sym.style.fontSize = '1.2rem';
-        const pct = document.createElement('div'); pct.textContent = (COMPATIBILITY_MAP[key] || Number(key) || 50) + '%'; pct.style.fontSize = '0.75rem'; pct.style.marginTop = '4px'; pct.style.opacity = '0.9'; pct.style.color = '#ffd';
-        wrapper.appendChild(sym); wrapper.appendChild(pct);
-        return createCell({ content: wrapper, className: 'data-cell', onClick: () => {
-            currentEdit = { type: 'matchup', row: r, col: c };
-            matchupModal.classList.add('visible');
-        }});
+        const symbol = document.createElement('div');
+        symbol.textContent = ICON_DISPLAY[key] || '';
+        symbol.style.fontSize = '1.2rem';
+        const percent = document.createElement('div');
+        percent.textContent = `${formatDistribution(Number(key))}%`;
+        percent.style.fontSize = '0.8rem';
+        span.append(symbol, percent);
+        return span;
     }
-    
-    function createOtherMatchupCell(r) {
-        const key = state.otherMatchups[r] || DEFAULT_KEY;
-        const wrapper = document.createElement('div');
-        const sym = document.createElement('div'); sym.textContent = ICON_DISPLAY[key] || DEFAULT_SYMBOL; sym.style.fontSize = '1.0rem';
-        const pct = document.createElement('div'); pct.textContent = (COMPATIBILITY_MAP[key] || Number(key) || 50) + '%'; pct.style.fontSize = '0.75rem'; pct.style.marginTop = '4px'; pct.style.opacity = '0.9'; pct.style.color = '#ffd';
-        wrapper.appendChild(sym); wrapper.appendChild(pct);
-        return createCell({ content: wrapper, className: 'data-cell other-cell', onClick: () => {
-            currentEdit = { type: 'otherMatchup', row: r };
-            matchupModal.classList.add('visible');
-        }});
+
+    function createMatchupCell(row, col) {
+        if (row === col) return createCell({ content: createRateDisplay(DEFAULT_KEY), className: 'data-cell disabled' });
+        const key = state.matchups[`${row}-${col}`];
+        const cell = createCell({ content: createRateDisplay(key), className: 'data-cell', onClick: () => {
+            currentEdit = { type: 'matchup', row, col };
+            manualRate.value = key ?? '';
+            openModal(matchupModal, cell, manualRate);
+        } });
+        cell.setAttribute('aria-label', `${leaderName(row)} 対 ${leaderName(col)}：${key === undefined ? '未入力' : key + '%'}`);
+        cell.dataset.rateIndex = `${row}-${col}`;
+        return cell;
+    }
+
+    function createOtherMatchupCell(row) {
+        const key = state.otherMatchups[row];
+        const cell = createCell({ content: createRateDisplay(key), className: 'data-cell other-cell', onClick: () => {
+            currentEdit = { type: 'otherMatchup', row };
+            manualRate.value = key ?? '';
+            openModal(matchupModal, cell, manualRate);
+        } });
+        cell.setAttribute('aria-label', `${leaderName(row)} 対 その他：${key === undefined ? '未入力' : key + '%'}`);
+        cell.dataset.rateIndex = `${row}-other`;
+        return cell;
     }
 
     function weightedWinRate(state, row, includeMirror) {
         const shares = activeDistributions(state);
         const otherShare = Number(state.distributions.other ?? 0);
         const total = shares.reduce((a, b) => a + b, otherShare);
-        if (Math.abs(total - 100) > DIST_EPSILON) return null;
+        if (Object.keys(state.drafts ?? {}).length || Math.abs(total - 100) > DIST_EPSILON) return null;
 
-        const rateFor = key => COMPATIBILITY_MAP[key ?? DEFAULT_KEY] ?? COMPATIBILITY_MAP[DEFAULT_KEY];
-        let weighted = otherShare * rateFor(state.otherMatchups[row]);
-        for (let col = 0; col < shares.length; col++) {
-            if (row === col && !includeMirror) continue;
-            weighted += shares[col] * rateFor(row === col ? DEFAULT_KEY : state.matchups[`${row}-${col}`]);
+        const opponents = shares.map((share, col) => ({
+            share,
+            key: row === col ? DEFAULT_KEY : state.matchups[`${row}-${col}`],
+            included: row !== col || includeMirror,
+        }));
+        opponents.push({ share: otherShare, key: state.otherMatchups[row], included: true });
+        let weighted = 0, includedShare = 0;
+        for (const { share, key, included } of opponents) {
+            if (!included || share <= DIST_EPSILON) continue;
+            if (key === undefined) return null;
+            weighted += share * Number(key);
+            includedShare += share;
         }
-        const includedShare = total - (includeMirror ? 0 : shares[row]);
         return includedShare > DIST_EPSILON ? weighted / includedShare : null;
     }
 
-    function createWinRateCell(row, includeMirror) {
+    function winRateText(row, includeMirror) {
         const value = weightedWinRate(state, row, includeMirror);
-        return createCell({ text: value === null ? '—' : `${value.toFixed(1)}%`, className: 'win-rate-cell' });
+        return value === null ? '—' : `${value.toFixed(1)}%`;
     }
 
-    function handleModalSelection(icon) {
+    function createWinRateCell(row, includeMirror) {
+        return createCell({ text: winRateText(row, includeMirror), className: 'win-rate-cell' });
+    }
+
+    function handleModalSelection(key) {
         const { type, row, col } = currentEdit;
         if (type === 'matchup') {
-            // 'icon' here is the key (e.g. '70'). Store keys in state.
-            state.matchups[`${row}-${col}`] = icon;
-            const oppositeVal = 100 - (COMPATIBILITY_MAP[icon] || Number(icon) || 50);
-            const oppositeIcon = Object.keys(COMPATIBILITY_MAP).find(key => (COMPATIBILITY_MAP[key] || Number(key)) === oppositeVal) || DEFAULT_KEY;
-            state.matchups[`${col}-${row}`] = oppositeIcon;
+            if (key === null) {
+                delete state.matchups[`${row}-${col}`];
+                delete state.matchups[`${col}-${row}`];
+            } else {
+                state.matchups[`${row}-${col}`] = key;
+                state.matchups[`${col}-${row}`] = String(Number((100 - Number(key)).toFixed(2)));
+            }
         } else if (type === 'otherMatchup') {
-            state.otherMatchups[row] = icon;
+            if (key === null) delete state.otherMatchups[row];
+            else state.otherMatchups[row] = key;
         }
-        matchupModal.classList.remove('visible');
+        closeModal(matchupModal);
         renderChart();
+        chartContainer.querySelector(`[data-rate-index="${row}-${col ?? 'other'}"]`)?.focus();
     }
 
     function start() {
-        // Preload/convert preset images when possible, then initialize state
-        (async () => {
-            await preloadPresetImages();
-            initializeState(); // 引数なしで呼び出し、デフォルトキャラクターを読み込む
-            createModalOptions();
-            renderLegend();
-            renderChart();
-        })();
+        state = resizeState(Number(charCountInput.value));
+        createModalOptions();
+        renderLegend();
+        renderChart();
     }
     start();
 });

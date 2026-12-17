@@ -11,7 +11,8 @@ const context={};
 runInNewContext([
     slice('const COMPATIBILITY_MAP =','// プリセット画像'),
     slice('const DIST_EPSILON =','function createCell('),
-    slice('function weightedWinRate(', 'function createWinRateCell('),
+    slice('function weightedWinRate(', 'function winRateText('),
+    slice('function resizeState(', 'function loadExample('),
 ].join('\n'),context);
 
 const state={
@@ -45,4 +46,27 @@ test('合計超過を勝率に混ぜない。小数第2位まで自然に扱う'
         assert.equal(context.parseDistribution(value),null);
     }
     for (const value of ['0','12.34','100']) assert.equal(context.parseDistribution(value),Number(value));
+});
+
+test('未知の相性は50%に置き換えない。分布0は無視し、入力した0%を保持する',()=>{
+    const missing={...state,matchups: {}, otherMatchups:{0:'75'}};
+    assert.equal(context.weightedWinRate(missing,0,true),null);
+    assert.equal(context.weightedWinRate(missing,0,false),null);
+    const nobody={...missing, distributions:{0:80,1:0,other:20}};
+    assert.equal(context.weightedWinRate(nobody,0,false),75);
+    assert.equal(context.weightedWinRate({...missing,matchups:{'0-1':'0'}},0,false),37.5);
+    assert.equal(context.weightedWinRate({...state,drafts:{1:''}},0,true),null);
+});
+
+test('行を増やしても既存入力をずらさず、新しい行に率を補完しない',()=>{
+    const previous={...state, labels:{0:'A',1:'B'},icons:{1:'img/B.png'}};
+    const grown=context.resizeState(3,previous);
+    assert.equal(grown.labels[0],'A');
+    assert.equal(grown.labels[1],'B');
+    assert.equal(grown.icons[1],'img/B.png');
+    assert.equal(grown.distributions[2],0);
+    assert.equal(grown.matchups['0-1'],'70');
+    assert.equal(grown.matchups['2-0'],undefined);
+    assert.equal(grown.otherMatchups[2],undefined);
+    assert.equal(context.resizeState(1,grown).matchups['0-1'],undefined);
 });
