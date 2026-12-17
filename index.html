@@ -84,6 +84,16 @@
         .modal-content.manual-matchup-content { display: flex; flex-direction: column; align-items: stretch; }
         .modal-overlay .modal-content { box-sizing: border-box; max-width: min(92vw, 720px); max-height: 85vh; overflow: auto; }
         button.grid-cell { border-top: 0; border-left: 0; padding: 0; color: inherit; }
+        .tournament-panel progress { width: 100%; max-width: 25rem; margin-top: 0.7rem; }
+        .tournament-results { margin-top: 1rem; }
+        .tournament-results p { margin-block: 0.5rem; }
+        .tournament-results table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+        .tournament-results th, .tournament-results td { padding: 0.35rem; border-bottom: 1px solid #666; text-align: left; }
+        .tournament-results details { margin-top: 0.75rem; }
+        .tournament-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 10px; margin: 0.8rem 0; }
+        .tournament-fields label { display: flex; flex-direction: column; gap: 4px; }
+        .tournament-fields input, .tournament-fields select { box-sizing: border-box; width: 100%; }
+        .tournament-fields select { padding: 0.4rem; font-size: 1rem; color: #fff; background: #2c3e50; }
         .leader-label { font-size: 0.8rem; padding: 2px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
         .unknown-rate { font-size: 0.75rem; color: #e0e0e0; }
         .distribution-input {
@@ -226,6 +236,32 @@
             <div id="chart-wrapper" tabindex="0" aria-label="リーダー分布と相性の表"><div id="chart-container"></div></div>
             <div id="icon-legend" class="icon-legend"></div>
         </div>
+        <section id="tournament-panel" class="controls tournament-panel" aria-labelledby="tournament-title">
+            <h2 id="tournament-title">大会シミュレーター</h2>
+            <p class="score-note">上の分布と相性から抽選します。同じ勝数同士を優先し、順位は勝数 → 対戦相手の最終勝率の平均 → 抽選。再戦を避け、引き分けや棄権はない簡易モデルです。「その他」は1カテゴリとして扱い、同カテゴリ内は50%です。</p>
+            <div class="tournament-fields input-forms">
+                <label for="tournament-format">大会規模
+                    <select id="tournament-format">
+                        <option value="32">32人・5回戦（1位 / 8位以内）</option>
+                        <option value="512">512人・9回戦（1位 / 9位以内）</option>
+                    </select>
+                </label>
+                <label for="tournament-own-deck">自分のデッキ
+                    <select id="tournament-own-deck"></select>
+                </label>
+                <label for="tournament-seed">シード（空欄で新しく抽選）
+                    <input id="tournament-seed" type="number" min="0" max="4294967295" step="1" inputmode="numeric">
+                </label>
+            </div>
+            <div class="input-forms">
+                <button id="tournament-single" type="button" disabled>大会を1回試す</button>
+                <button id="tournament-many" type="button" disabled>2万回で確率を推定</button>
+                <button id="tournament-cancel" type="button" hidden>停止</button>
+            </div>
+            <p id="tournament-status" class="score-note" role="status">読み込み中...</p>
+            <progress id="tournament-progress" aria-label="大会シミュレーションの進捗" hidden></progress>
+            <div id="tournament-results" class="tournament-results" aria-live="polite"></div>
+        </section>
         <div id="controls" class="controls">
              <h2>操作</h2>
             <div class="action-row">
@@ -377,6 +413,7 @@
     const saveBtn = getEl('save-btn');
     const scoreMode = getEl('score-mode');
     scoreMode.addEventListener('change', updateScoreColumn);
+    let tournamentUi;
     const legendContainer = getEl('icon-legend');
     const uploadFromModalBtn = getEl('upload-from-modal-btn');
 
@@ -770,6 +807,7 @@
             chartContainer.appendChild(createOtherMatchupCell(r));
             chartContainer.appendChild(createWinRateCell(r, includeMirror));
         }
+        tournamentUi?.refresh();
     }
 
     const DIST_EPSILON = 1e-8;
@@ -855,6 +893,7 @@
             field.setAttribute('aria-invalid', String(value === null));
             computeOtherDistribution();
             updateScoreColumn();
+            tournamentUi?.refresh();
         });
         field.addEventListener('keydown', event => {
             if (event.key === 'Enter') {
@@ -985,6 +1024,11 @@
         createModalOptions();
         renderLegend();
         renderChart();
+        import('./tournament/page.mjs')
+            .then(({ attachTournamentUI }) => { tournamentUi = attachTournamentUI(() => state); })
+            .catch(() => {
+                getEl('tournament-status').textContent = '大会シミュレーターを読み込めませんでした。相性表はそのまま使えます。';
+            });
     }
     start();
 });
